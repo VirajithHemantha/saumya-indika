@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { MapPin, Calendar, Clock } from "lucide-react";
+import { decodeGuest, guestGreeting } from "./guestLink";
 
 const INVITATION = {
   couple: {
@@ -35,7 +36,7 @@ const INVITATION = {
 
 const backgroundMusic = "/handawaka-various-artists.mp3";
 const googleScriptUrl =
-  "https://script.google.com/macros/s/AKfycbx6tVTRxM0Fjc10fR0a35PjSjb9JJN-9F7zDpxyJvVMhdZ3A-_rOkAV8x8Cwpeqfp5NLw/exec";
+  "https://script.google.com/macros/s/AKfycbxHF8sLInXZwlaUl1KZZ94vOJU3i3fWgNe0gyL3j4SiVqVTdF-yOP_n2AFiB6AjY2YGoQ/exec";
 
 const preImagePath = (fileName: string) => `/pre/${fileName.replaceAll(" ", "%20")}`;
 
@@ -333,10 +334,16 @@ export default function WeddingInvitation() {
   const [hasAttemptedAutoplay, setHasAttemptedAutoplay] = useState(false);
 
   const searchParams = new URLSearchParams(window.location.search);
-  const guestName = searchParams.get("to");
+  const guestCode = searchParams.get("g");
+  const decodedGuest = guestCode ? decodeGuest(guestCode) : null;
+  const guestName = decodedGuest
+    ? guestGreeting(decodedGuest.name, decodedGuest.prefix)
+    : searchParams.get("to");
+  // Name alone, without the greeting, used to pre-fill the RSVP form
+  const rsvpName = decodedGuest?.name ?? searchParams.get("to") ?? "";
 
   const [rsvpForm, setRsvpForm] = useState({
-    name: "",
+    name: rsvpName,
     guests: "1",
   });
 
@@ -358,6 +365,12 @@ export default function WeddingInvitation() {
     if (!response.ok) {
       throw new Error("b,a,Su id¾:l fkdùh");
     }
+
+    // Apps Script answers 200 even when saving failed, so check its own result too.
+    const result = await response.json();
+    if (!result.ok) {
+      throw new Error(result.error || "RSVP was not saved");
+    }
   };
 
   const handleRsvpSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -375,11 +388,11 @@ export default function WeddingInvitation() {
         action: "rsvp",
         name: rsvpForm.name.trim(),
         guests: rsvpForm.guests,
-        dietaryNotes: "",
+        invitedAs: guestName ?? "",
       });
 
       setRsvpStatus("success");
-      setRsvpForm({ name: "", guests: "1" });
+      setRsvpForm({ name: rsvpName, guests: "1" });
     } catch {
       setRsvpStatus("error");
     }
